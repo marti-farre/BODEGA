@@ -107,6 +107,16 @@ class BODEGAScore(OpenAttack.AttackMetric):
                     self.print_example(semantic_score * lev_score, promise, f)
         if self.raw_path:
             f.close()
+        # Per-example values (one per promise, in attack order) for bootstrap CIs.
+        # semantic/character are NaN for unsuccessful examples (not part of those averages).
+        self.per_example = []
+        k = 0
+        for promise, succ, bscore in zip(self.promises, successes, B_scores):
+            if succ:
+                self.per_example.append((succ, semantic_scores[k], character_scores[k], bscore))
+                k += 1
+            else:
+                self.per_example.append((succ, float('nan'), float('nan'), bscore))
         return numpy.average(numpy.array(successes)), numpy.average(numpy.array(semantic_scores)), numpy.average(
             numpy.array(character_scores)), numpy.average(numpy.array(B_scores))
     

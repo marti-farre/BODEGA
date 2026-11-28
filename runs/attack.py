@@ -60,6 +60,13 @@ parser.add_argument('--semantic_scorer', type=str, default='BERTscore',
                     help='Semantic similarity scorer for BODEGA metric')
 parser.add_argument('--max_queries', type=int, default=0,
                     help='Max queries per example (0=unlimited). Recommended: 500 for HN')
+# v2 protocol (ACL 2027): run seed + per-example output (see utils/per_example.py)
+parser.add_argument('--seed', type=int, default=None,
+                    help='Seed for the global RNGs (attackers). None = legacy fixed seeds.')
+parser.add_argument('--per_example', action='store_true',
+                    help='Also write perex_*.tsv with one row per attacked example.')
+run_seed = None
+per_example = False
 
 # Check if using legacy positional args or new named args
 if len(sys.argv) >= 7 and not sys.argv[1].startswith('--'):
@@ -85,9 +92,15 @@ if len(sys.argv) >= 7 and not sys.argv[1].startswith('--'):
         verbose = args.verbose
         semantic_scorer = args.semantic_scorer
         max_queries = args.max_queries
+        run_seed = args.seed
+        per_example = args.per_example
     else:
         semantic_scorer = 'BERTscore'
         max_queries = 0
+
+if run_seed is not None:
+    from utils.per_example import set_global_seeds
+    set_global_seeds(run_seed)
 
 # Build output filename including defense info
 defense_suffix = ''
@@ -292,3 +305,10 @@ if out_dir:
         f.write("Total attack time: " + str(attack_time) + '\n')
         f.write("Time per example: " + str((attack_time) / len(dataset)) + '\n')
         f.write("Total evaluation time: " + str(evaluate_time) + '\n')
+        if run_seed is not None or per_example:
+            f.write("Max queries: " + str(max_queries) + '\n')
+            f.write("Seed: " + str(run_seed) + '\n')
+    if per_example:
+        from utils.per_example import per_example_path, write_per_example
+        write_per_example(per_example_path(out_dir / FILE_NAME), scorer,
+                          labels=[d['y'] for d in dataset])
