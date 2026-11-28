@@ -42,5 +42,12 @@ class VictimCache(OpenAttack.Classifier):
     
     def finalise(self):
         print("Victim caching: saving...")
-        with open(self.dictPath, 'wb') as handle:
+        # Atomic write: several jobs may share this cache file; a reader must never
+        # see a half-written pickle (last writer wins, which only loses cache hits).
+        import os
+        tmp = self.dictPath.with_name(f"{self.dictPath.name}.tmp.{os.getpid()}")
+        with open(tmp, 'wb') as handle:
             pickle.dump(self.dict, handle, protocol=pickle.HIGHEST_PROTOCOL)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, self.dictPath)
