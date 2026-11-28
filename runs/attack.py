@@ -61,12 +61,18 @@ parser.add_argument('--semantic_scorer', type=str, default='BERTscore',
 parser.add_argument('--max_queries', type=int, default=0,
                     help='Max queries per example (0=unlimited). Recommended: 500 for HN')
 # v2 protocol (ACL 2027): run seed + per-example output (see utils/per_example.py)
+parser.add_argument('--split', type=str, default='attack', choices=['attack', 'dev'],
+                    help='dev = reference rows for model selection (never the attack split)')
+parser.add_argument('--limit', type=int, default=None,
+                    help='Use a subset (dev: fixed random subset, same as MACABEU eval scripts)')
 parser.add_argument('--seed', type=int, default=None,
                     help='Seed for the global RNGs (attackers). None = legacy fixed seeds.')
 parser.add_argument('--per_example', action='store_true',
                     help='Also write perex_*.tsv with one row per attacked example.')
 run_seed = None
 per_example = False
+data_split = 'attack'
+data_limit = None
 
 # Check if using legacy positional args or new named args
 if len(sys.argv) >= 7 and not sys.argv[1].startswith('--'):
@@ -94,6 +100,8 @@ if len(sys.argv) >= 7 and not sys.argv[1].startswith('--'):
         max_queries = args.max_queries
         run_seed = args.seed
         per_example = args.per_example
+        data_split = args.split
+        data_limit = args.limit
     else:
         semantic_scorer = 'BERTscore'
         max_queries = 0
@@ -166,7 +174,7 @@ else:
 # Load data
 print("Loading data...")
 test_dataset = Dataset.from_generator(readfromfile_generator,
-                                      gen_kwargs={'subset': 'attack', 'dir': data_path,
+                                      gen_kwargs={'subset': data_split, 'dir': data_path,
                                                   'pretrained_model': pretrained_model, 'trim_text': True,
                                                   'with_pairs': with_pairs})
 if not with_pairs:
@@ -178,6 +186,10 @@ else:
 
 dataset = dataset.remove_columns(["fake"])
 # dataset = dataset.select(range(10))
+from utils.per_example import subset_indices
+_keep = subset_indices(len(dataset), data_split, data_limit)
+if _keep is not None:
+    dataset = dataset.select(_keep)
 
 # Filter data
 if targeted:
@@ -285,6 +297,7 @@ print("Time per example: " + str((attack_time) / len(dataset)))
 print("Total evaluation time: " + str(evaluate_time))
 
 if out_dir:
+    out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / FILE_NAME, 'w') as f:
         f.write("# Experiment Configuration\n")
         f.write(f"Task: {task}\n")
@@ -308,6 +321,8 @@ if out_dir:
         if run_seed is not None or per_example:
             f.write("Max queries: " + str(max_queries) + '\n')
             f.write("Seed: " + str(run_seed) + '\n')
+            if data_split != 'attack':
+                f.write("Split: " + data_split + '\n')
     if per_example:
         from utils.per_example import per_example_path, write_per_example
         write_per_example(per_example_path(out_dir / FILE_NAME), scorer,

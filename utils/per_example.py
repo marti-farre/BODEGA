@@ -19,6 +19,20 @@ import numpy as np
 import torch
 
 
+def subset_indices(n, split, limit):
+    """Indices of the examples to use, identical in every script.
+
+    attack split: the first ``limit`` examples (old behaviour of --limit).
+    dev split: a fixed random subset (RandomState(0)), since dev files may be sorted by label.
+    Returns None when all examples are used.
+    """
+    if limit is None or limit >= n:
+        return None
+    if split == 'dev':
+        return sorted(int(k) for k in np.random.RandomState(0).permutation(n)[:limit])
+    return list(range(limit))
+
+
 def set_global_seeds(seed):
     """Seed python/numpy/torch global RNGs (attackers such as Genetic use them)."""
     random.seed(seed)
