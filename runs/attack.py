@@ -160,6 +160,12 @@ elif victim_model == 'BiLSTM':
 elif victim_model == 'surprise':
     pretrained_model = victims.surprise.pretrained_model
     base_victim = VictimRoBERTa(model_path, task, victim_device)
+elif victim_model == 'DECIDER':
+    # zero-shot decision model served by acl2027/decider/decider_server.py (DECIDER_PORT);
+    # texts are trimmed with the BERT tokenizer, as for the BERT/BiLSTM victims
+    from victims.decider_client import VictimDecider
+    pretrained_model = PRETRAINED_BERT
+    base_victim = VictimDecider(task)
 
 # Apply defense wrapper if specified
 defended_victim = None
@@ -169,7 +175,8 @@ if defense_type != 'none':
     # Skip caching when defense is active - defense transforms input so cache would be invalid
     victim = defended_victim
 else:
-    victim = VictimCache(model_path, base_victim)
+    # the decider server caches its own answers
+    victim = base_victim if victim_model == 'DECIDER' else VictimCache(model_path, base_victim)
 
 # Load data
 print("Loading data...")
@@ -225,6 +232,9 @@ with no_ssl_verify():
         attacker = OpenAttack.attackers.BERTAttacker(filter_words=filter_words, use_bpe=False, device=attacker_device)
     elif attack == 'BAE':
         attacker = OpenAttack.attackers.BAEAttacker(device=attacker_device, filter_words=filter_words)
+    elif attack == 'Mixed':
+        from utils.mixed_attacker import MixedAttacker
+        attacker = MixedAttacker(attacker_device)
     else:
         attacker = None
 
